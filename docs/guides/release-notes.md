@@ -12,9 +12,21 @@ Track all Zscaler Terraformer Tool releases. New resources, features, and bug fi
 
 ---
 
-``Last updated: v2.1.22``
+``Last updated: v2.1.23``
 
 ---
+
+## 2.1.23 (December 1, 2026)
+
+
+### Notes
+
+- Release date: (December 1, 2026)
+- Supported Terraform version: **v1.x.x**
+
+## **Enhancements**
+
+- [PR #433](https://github.com/zscaler/zscaler-terraformer/pull/433) - Upgraded to Zscaler SDK GO v3.8.63
 
 ## 2.1.22 (August, 12 2026)
 
