@@ -144,8 +144,8 @@ github.com/xanzy/ssh-agent v0.3.3 h1:+/15pJfg/RsTxqYcX6fHqOXZwwMP+2VyYWJeWM2qQFM
 github.com/xanzy/ssh-agent v0.3.3/go.mod h1:6dzNDKs0J9rVPHPhaGCukekBHKqfl+L3KghI1Bc68Uw=
 github.com/zclconf/go-cty v1.20.0 h1:V2Mh9pu2xWPATCY7US3LnGBNSq/AAZDsqQZmmOAV7DI=
 github.com/zclconf/go-cty v1.20.0/go.mod h1:12W89jGn3JCOIQi7infWr9m80rOkb5RNYJqXMZcN4c8=
-github.com/zscaler/zscaler-sdk-go/v3 v3.8.63 h1:72mUlxsXtI0bQ0n0sqnYmK/5SqvYAjkVns+V0Ckhh9I=
-github.com/zscaler/zscaler-sdk-go/v3 v3.8.63/go.mod h1:xQTrQ+pJ5ongDln9f3m1X262GsDSc8R8VDurwdTF4uk=
+github.com/zscaler/zscaler-sdk-go/v3 v3.8.64 h1:9iBEQPzQ+JfPpE+HjGWRZvLj7h5R8vRQPPsbrqT8VlU=
+github.com/zscaler/zscaler-sdk-go/v3 v3.8.64/go.mod h1:NEYXQwZhfYSz4bTrxAZpw2GRuZnts3hCsFDU49riePc=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
