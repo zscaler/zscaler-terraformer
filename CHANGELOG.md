@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.24 (December 22, 2026)
+
+
+### Notes
+
+- Release date: (December 22, 2026)
+- Supported Terraform version: **v1.x.x**
+
+## **🐛 Bug Fixes**
+
+- [PR #435](https://github.com/zscaler/zscaler-terraformer/pull/435) - Fixed `zia_file_type_categories` data source generation for `file_types` string enum attributes (e.g. `zia_file_type_control_rules`). The generated `datasource.tf` now correctly emits `data "zia_file_type_categories"` blocks with `name` lookup for string enum values like `FTCATEGORY_TAR`.
+- [PR #435](https://github.com/zscaler/zscaler-terraformer/pull/435) - Removed `zia_device_groups` from `queryByNameDataSources` allowlist to prevent `terraform plan` failures when pseudo groups (e.g. `Learning Pending`) are referenced. Requires SDK update to `zscaler-sdk-go` with optional `includePseudoGroups` query parameter support.
+
 ## 2.1.23 (December 1, 2026)
 
 

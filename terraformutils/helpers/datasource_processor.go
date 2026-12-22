@@ -159,6 +159,7 @@ func GetDataSourceMappingsForProvider(providerPrefix string) []DataSourceMapping
 		{"excluded_groups", "zia_group_management"},
 		{"departments", "zia_department_management"},
 		{"file_type_categories", "zia_file_type_categories"},
+		{"file_types", "zia_file_type_categories"},
 
 		// ZIA Device Mappings
 		{"proxy_gateways", "zia_forwarding_control_proxy_gateway"},
@@ -413,6 +414,12 @@ func CollectDataSourceIDs(workingDir string, resourceMap map[string]string, show
 
 		fileContent := string(content)
 
+		// Attributes whose HCL values are string enum arrays (e.g. file_types = ["FTCATEGORY_TAR"])
+		// rather than numeric ID blocks. Each string is a name that maps to a data source.
+		stringEnumArrayAttributes := map[string]bool{
+			"file_types": true,
+		}
+
 		// Look for attribute blocks that match our mappings
 		for attributeName, dataSourceType := range attributeToDataSource {
 			var matches [][]string
@@ -421,6 +428,11 @@ func CollectDataSourceIDs(workingDir string, resourceMap map[string]string, show
 				// Special pattern for set-style blocks with id and name: capture both
 				// Pattern: attribute_name { id = 123 name = "NAME" }
 				pattern := fmt.Sprintf(`(?ms)\b%s\s*\{[^}]*?id\s*=\s*(\d+)[^}]*?name\s*=\s*"([^"]+)"[^}]*\}`, regexp.QuoteMeta(attributeName))
+				re := regexp.MustCompile(pattern)
+				matches = re.FindAllStringSubmatch(fileContent, -1)
+			} else if stringEnumArrayAttributes[attributeName] {
+				// Pattern for string enum arrays: attribute_name = ["VALUE1", "VALUE2"]
+				pattern := fmt.Sprintf(`(?m)\b%s\s*=\s*\[([^\]]+)\]`, regexp.QuoteMeta(attributeName))
 				re := regexp.MustCompile(pattern)
 				matches = re.FindAllStringSubmatch(fileContent, -1)
 			} else if strings.HasSuffix(attributeName, "_id") || strings.HasSuffix(attributeName, "_ids") {
@@ -474,6 +486,32 @@ func CollectDataSourceIDs(workingDir string, resourceMap map[string]string, show
 							ID:             id,
 							UniqueName:     fmt.Sprintf("this_%s", id),
 							Name:           name, // Store the name for set-style blocks
+						})
+						idTracker[uniqueKey] = true
+					}
+				} else if stringEnumArrayAttributes[attributeName] {
+					// For string enum arrays (e.g. file_types = ["FTCATEGORY_TAR"]),
+					// each string value is a name that maps to a data source.
+					namesContent := match[1]
+					names := extractIDsFromContent(namesContent)
+
+					for _, name := range names {
+						if strings.Contains(name, ".") {
+							continue
+						}
+
+						uniqueKey := fmt.Sprintf("%s_%s", dataSourceType, name)
+						if idTracker[uniqueKey] {
+							continue
+						}
+
+						// Register the name so GenerateDataSourceFile can emit name-based lookup
+						RegisterTypedIDName(dataSourceType, name, name)
+
+						collectedIDs = append(collectedIDs, CollectedDataSourceID{
+							DataSourceType: dataSourceType,
+							ID:             name,
+							UniqueName:     fmt.Sprintf("this_%s", name),
 						})
 						idTracker[uniqueKey] = true
 					}
@@ -680,9 +718,11 @@ func GenerateDataSourceFile(workingDir string, dataSourceIDs []CollectedDataSour
 
 	// Data source types that require an additional enum filter parameter.
 	// The API requires the enum scope to return results for these data sources.
-	queryWithEnumsDataSources := map[string]string{
-		"zia_file_type_categories": "ZSCALERDLP",
-	}
+	// NOTE: zia_file_type_categories is intentionally NOT listed here because
+	// file type categories can exist in any of three scopes (ZSCALERDLP,
+	// EXTERNALDLP, FILETYPECATEGORYFORFILETYPECONTROL) and the provider's
+	// data source automatically searches all scopes when enums is omitted.
+	queryWithEnumsDataSources := map[string]string{}
 
 	// Write each data source
 	for _, dsID := range dataSourceIDs {
@@ -1049,9 +1089,13 @@ func ReplaceAllReferences(workingDir string, resourceMap map[string]string, data
 
 	// Data source lookup (from collected IDs)
 	dataSourceLookup := make(map[string]string)
+	// Separate lookup for string enum values that need .name instead of .id
+	dataSourceNameLookup := make(map[string]string)
 	for _, dsID := range dataSourceIDs {
 		reference := fmt.Sprintf("data.%s.%s.id", dsID.DataSourceType, dsID.UniqueName)
 		dataSourceLookup[dsID.ID] = reference
+		nameRef := fmt.Sprintf("data.%s.%s.name", dsID.DataSourceType, dsID.UniqueName)
+		dataSourceNameLookup[dsID.ID] = nameRef
 	}
 
 	// Get all .tf files in the working directory
@@ -1160,6 +1204,51 @@ func ReplaceAllReferences(workingDir string, resourceMap map[string]string, data
 					}
 				}
 			}
+		}
+
+		// Process string enum array attributes (e.g. file_types = ["FTCATEGORY_TAR"])
+		// These use .name references since the resource expects string values, not numeric IDs.
+		stringEnumArrayAttributes := map[string]bool{
+			"file_types": true,
+		}
+		for attrName, expectedDSType := range attributeToDataSource {
+			if !stringEnumArrayAttributes[attrName] {
+				continue
+			}
+			enumPattern := fmt.Sprintf(`(?m)(\b%s\s*=\s*\[)([^\]]+)(\])`, regexp.QuoteMeta(attrName))
+			enumRe := regexp.MustCompile(enumPattern)
+			processedContent = enumRe.ReplaceAllStringFunc(processedContent, func(match string) string {
+				submatches := enumRe.FindStringSubmatch(match)
+				if len(submatches) < 4 {
+					return match
+				}
+				prefix := submatches[1]
+				valuesContent := submatches[2]
+				suffix := submatches[3]
+
+				values := extractIDsFromContent(valuesContent)
+				var processed []string
+				replaced := false
+				for _, val := range values {
+					if strings.Contains(val, "data.") {
+						processed = append(processed, val)
+						continue
+					}
+					if nameRef, exists := dataSourceNameLookup[val]; exists {
+						if strings.Contains(nameRef, expectedDSType) {
+							processed = append(processed, nameRef)
+							replaced = true
+							continue
+						}
+					}
+					processed = append(processed, `"`+val+`"`)
+				}
+				if replaced {
+					hasChanges = true
+					return prefix + strings.Join(processed, ", ") + suffix
+				}
+				return match
+			})
 		}
 
 		// Process each attribute

@@ -634,7 +634,7 @@ func TestZIACrossTypeIDCollision(t *testing.T) {
 	}
 	got := string(out)
 
-	if !strings.Contains(got, `name  = "FTCATEGORY_SCZIP"`) {
+	if !strings.Contains(got, `name = "FTCATEGORY_SCZIP"`) {
 		t.Errorf("file type category should resolve to its own name, got:\n%s", got)
 	}
 	if strings.Contains(got, "BD_LABEL_56") {
@@ -669,6 +669,93 @@ func TestZIAAmbiguousNameFallsBackToID(t *testing.T) {
 	}
 	if got := string(out); !strings.Contains(got, `id = "111"`) {
 		t.Errorf("ambiguous name should fall back to id lookup, got:\n%s", got)
+	}
+}
+
+// TestFileTypesStringEnumDataSource verifies that file_types = ["FTCATEGORY_TAR"]
+// is collected, generates a name-based data source block, and the resource file
+// reference uses .name (not .id) since the attribute expects a string enum.
+func TestFileTypesStringEnumDataSource(t *testing.T) {
+	helpers.ResetIDNameRegistry()
+	t.Cleanup(helpers.ResetIDNameRegistry)
+
+	dir := t.TempDir()
+
+	// Write a resource file with file_types (string enum array)
+	resourceHCL := `resource "zia_file_type_control_rules" "rule1" {
+  file_types = ["FTCATEGORY_TAR", "FTCATEGORY_ZIP"]
+  name       = "Test Rule"
+  order      = 1
+  state      = "ENABLED"
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "zia_file_type_control_rules.tf"), []byte(resourceHCL), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Step 1: Collect — should pick up the string enum values
+	resourceMap := make(map[string]string)
+	collected, err := helpers.CollectDataSourceIDs(dir, resourceMap, false)
+	if err != nil {
+		t.Fatalf("CollectDataSourceIDs: %v", err)
+	}
+
+	// Should have collected two data source entries
+	if len(collected) != 2 {
+		t.Fatalf("expected 2 collected IDs, got %d", len(collected))
+	}
+
+	// Verify data source types and IDs
+	foundTar, foundZip := false, false
+	for _, c := range collected {
+		if c.DataSourceType != "zia_file_type_categories" {
+			t.Errorf("unexpected data source type: %s", c.DataSourceType)
+		}
+		if c.ID == "FTCATEGORY_TAR" {
+			foundTar = true
+		}
+		if c.ID == "FTCATEGORY_ZIP" {
+			foundZip = true
+		}
+	}
+	if !foundTar || !foundZip {
+		t.Errorf("expected both FTCATEGORY_TAR and FTCATEGORY_ZIP, got: %+v", collected)
+	}
+
+	// Step 2: Generate — should emit name-based data source blocks
+	if err := helpers.GenerateDataSourceFile(dir, collected, false); err != nil {
+		t.Fatalf("GenerateDataSourceFile: %v", err)
+	}
+
+	dsContent, err := os.ReadFile(filepath.Join(dir, "datasource.tf"))
+	if err != nil {
+		t.Fatalf("failed to read datasource.tf: %v", err)
+	}
+	dsStr := string(dsContent)
+
+	if !strings.Contains(dsStr, `name = "FTCATEGORY_TAR"`) {
+		t.Errorf("datasource.tf should contain name = \"FTCATEGORY_TAR\", got:\n%s", dsStr)
+	}
+	if !strings.Contains(dsStr, `name = "FTCATEGORY_ZIP"`) {
+		t.Errorf("datasource.tf should contain name = \"FTCATEGORY_ZIP\", got:\n%s", dsStr)
+	}
+
+	// Step 3: Replace — should use .name references in the resource file
+	if err := helpers.ReplaceAllReferences(dir, resourceMap, collected, false); err != nil {
+		t.Fatalf("ReplaceAllReferences: %v", err)
+	}
+
+	updated, err := os.ReadFile(filepath.Join(dir, "zia_file_type_control_rules.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedStr := string(updated)
+
+	if !strings.Contains(updatedStr, "data.zia_file_type_categories.this_FTCATEGORY_TAR.name") {
+		t.Errorf("resource file should reference .name for FTCATEGORY_TAR, got:\n%s", updatedStr)
+	}
+	if !strings.Contains(updatedStr, "data.zia_file_type_categories.this_FTCATEGORY_ZIP.name") {
+		t.Errorf("resource file should reference .name for FTCATEGORY_ZIP, got:\n%s", updatedStr)
 	}
 }
 
